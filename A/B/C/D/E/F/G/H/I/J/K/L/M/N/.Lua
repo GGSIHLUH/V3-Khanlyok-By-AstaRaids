@@ -437,6 +437,86 @@ local function fit(w, h)
     return math.min(1, (v.X-24)/w, (v.Y-60)/h)
 end
 
+---------------------------------------------------------------- MOBIL 3D
+function Library.CarViewport(lib, parent, modelId)
+    local vf = Instance.new("ViewportFrame")
+    vf.BackgroundTransparency, vf.BorderSizePixel, vf.Active = 1, 0, true
+    vf.Ambient, vf.LightColor = Color3.fromRGB(170,170,190), Color3.new(1,1,1)
+    vf.LightDirection = Vector3.new(-1,-2,-1)
+    vf.Parent = parent
+    local cam = Instance.new("Camera")
+    cam.FieldOfView = 30
+    cam.Parent = vf
+    vf.CurrentCamera = cam
+
+    local model, center, dist
+    if modelId then
+        pcall(function()
+            model = game:GetObjects("rbxassetid://" .. modelId)[1]
+            model.Parent = vf
+            local cf, size = model:GetBoundingBox()
+            center, dist = cf.Position, size.Magnitude * 1.6
+        end)
+        if not center and model then model:Destroy() model = nil end
+    end
+    if not center then
+        local blue, dark = Color3.fromRGB(20,95,255), Color3.fromRGB(18,20,30)
+        local function part(class, size, cf, color, material)
+            local p = Instance.new(class)
+            p.Anchored, p.Size, p.CFrame, p.Color = true, size, cf, color
+            p.Material = material or Enum.Material.SmoothPlastic
+            p.Parent = vf
+            return p
+        end
+        local turn = CFrame.Angles(0, math.pi, 0)
+        part("Part", Vector3.new(6.4,1.1,12), CFrame.new(0,1.5,0), blue)
+        part("WedgePart", Vector3.new(6.4,0.8,4), CFrame.new(0,2.45,-4), blue)
+        part("WedgePart", Vector3.new(5.2,1.5,2.8), CFrame.new(0,2.8,-0.8), dark, Enum.Material.Glass)
+        part("Part", Vector3.new(5.2,1.5,2), CFrame.new(0,2.8,1.6), blue)
+        part("WedgePart", Vector3.new(5.2,1.5,2.6), CFrame.new(0,2.8,3.9) * turn, blue)
+        part("Part", Vector3.new(6.8,0.35,12.4), CFrame.new(0,0.85,0), dark)
+        part("Part", Vector3.new(6.6,0.25,1.1), CFrame.new(0,2.9,5.6), dark)
+        for _, x in ipairs({-1,1}) do
+            part("Part", Vector3.new(1.5,0.3,0.2), CFrame.new(x*2.2,1.7,-6.05), Color3.new(1,1,1), Enum.Material.Neon)
+            part("Part", Vector3.new(1.8,0.3,0.2), CFrame.new(x*2,1.7,6.05), Color3.fromRGB(255,40,60), Enum.Material.Neon)
+            part("Part", Vector3.new(0.3,0.8,0.3), CFrame.new(x*2.4,2.4,5.6), dark)
+            for _, z in ipairs({-4,4}) do
+                local w = part("Part", Vector3.new(1.3,2.7,2.7), CFrame.new(x*3.25,1.35,z), dark)
+                w.Shape = Enum.PartType.Cylinder
+                local rim = part("Part", Vector3.new(1.4,1.5,1.5), CFrame.new(x*3.28,1.35,z),
+                    Color3.fromRGB(200,210,225), Enum.Material.Metal)
+                rim.Shape = Enum.PartType.Cylinder
+            end
+        end
+        center, dist = Vector3.new(0,1.6,0), 30
+    end
+
+    local yaw, pitch, held, touched = math.rad(130), math.rad(16), false, 0
+    local function look()
+        local flat = math.cos(pitch) * dist
+        cam.CFrame = CFrame.lookAt(center + Vector3.new(math.sin(yaw)*flat, math.sin(pitch)*dist,
+            math.cos(yaw)*flat), center)
+    end
+    look()
+    vf.InputBegan:Connect(function(i)
+        if i.UserInputType ~= Enum.UserInputType.Touch and i.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+        local y0, p0 = yaw, pitch
+        held = true
+        lib:startDrag(i, function(d)
+            yaw = y0 - d.X * 0.012
+            pitch = math.clamp(p0 + d.Y * 0.006, 0.03, 1.1)
+            look()
+        end, function() held, touched = false, os.clock() end)
+    end)
+    table.insert(lib.conns, game:GetService("RunService").RenderStepped:Connect(function(dt)
+        if not held and vf.Visible and os.clock() - touched > 2 then
+            yaw += (dt or 0.016) * 0.4
+            look()
+        end
+    end))
+    return vf
+end
+
 ---------------------------------------------------------------- KEY SYSTEM
 function Library:CreateKeySystem(cfg)
     local lib = self
@@ -536,6 +616,12 @@ function Library:CreateWindow(cfg)
             if setclipboard then setclipboard(l.Url) end
             lib:Notify({Title=l.Name.." disalin", Description=l.Url})
         end)
+    end
+
+    -- mobil 3D (geser untuk memutar)
+    if cfg.Car ~= false then
+        local car = Library.CarViewport(lib, home, cfg.CarModel)
+        car.Position, car.Size = UDim2.fromOffset(8,72), UDim2.new(1,-292,1,-166)
     end
 
     -- roda menu
@@ -1163,7 +1249,7 @@ function Library:CreateSidePanel(cfg)
     cfg = cfg or {}
     local lib = self
     local hex, WHITE, BLACK = Color3.fromHex, Color3.new(1,1,1), Color3.new(0,0,0)
-    local C = {green=hex("#4FE52F"), blue=hex("#35A9FF"), gray=hex("#6C7180"), red=hex("#F0303C"), purple=hex("#B514F0")}
+    local C = {green=hex("#4FE52F"), blue=hex("#35A9FF"), gray=hex("#6C7180"), red=hex("#F0303C"), purple=hex("#B514F0"), orange=hex("#FFA51E")}
     local W, H = 376, 452
 
     local function box(class, parent, color, x, y, w, h, radius)
@@ -1226,7 +1312,14 @@ function Library:CreateSidePanel(cfg)
     txt(head, cfg.Title or "AstaRaids Panel", 23, WHITE, 14, 0, 200, 60, Enum.TextXAlignment.Left)
     local gear = box("TextButton", head, C.green, 232, 14, 32, 32)
     txt(gear, "⚙", 20, WHITE, 0, 0, 32, 32)
-    click(gear, cfg.OnSettings)
+    local listView, setView
+    local function show(settings)
+        listView.Visible, setView.Visible = not settings, settings
+    end
+    click(gear, function()
+        show(not setView.Visible)
+        if cfg.OnSettings then cfg.OnSettings() end
+    end)
 
     local function toggleButton(parent, x, y, w, h, default, onText, offText, fn)
         local state = default and true or false
@@ -1256,10 +1349,18 @@ function Library:CreateSidePanel(cfg)
     end
 
     local status = txt(root, cfg.Status or "Live", 15, WHITE, 0, 114, W, 20)
-    local user = txt(root, "Masuk sebagai " .. game:GetService("Players").LocalPlayer.DisplayName,
+    setView = Instance.new("Frame")
+    setView.BackgroundTransparency, setView.Size, setView.Visible = 1, UDim2.fromScale(1,1), false
+    setView.Parent = root
+    listView = Instance.new("ScrollingFrame")
+    listView.BackgroundTransparency, listView.BorderSizePixel, listView.ScrollBarThickness = 1, 0, 4
+    listView.Position, listView.Size = UDim2.fromOffset(12,140), UDim2.fromOffset(W-20, H-150)
+    listView.CanvasSize = UDim2.new()
+    listView.Parent = root
+    local user = txt(setView, "Masuk sebagai " .. game:GetService("Players").LocalPlayer.DisplayName,
         17, WHITE, 0, 136, W, 24)
 
-    local info = box("Frame", root, hex("#33343C"), 20, 166, W-40, 76)
+    local info = box("Frame", setView, hex("#33343C"), 20, 166, W-40, 76)
     local values = {}
     for n, item in ipairs(cfg.Info or {}) do
         if n > 6 then break end
@@ -1271,10 +1372,10 @@ function Library:CreateSidePanel(cfg)
     for n, row in ipairs(cfg.Rows or {}) do
         if n > 3 then break end
         local y = 252 + (n-1)*42
-        txt(root, row.Name, 13, WHITE, 22, y, 210, 34, Enum.TextXAlignment.Left)
+        txt(setView, row.Name, 13, WHITE, 22, y, 210, 34, Enum.TextXAlignment.Left)
         if row.Options then
             local index = 1
-            local b = box("TextButton", root, C.blue, 250, y, 106, 34)
+            local b = box("TextButton", setView, C.blue, 250, y, 106, 34)
             local l = txt(b, row.Options[1], 13, WHITE, 0, 0, 106, 34)
             click(b, function()
                 index = index % #row.Options + 1
@@ -1282,14 +1383,14 @@ function Library:CreateSidePanel(cfg)
                 if row.Callback then row.Callback(row.Options[index]) end
             end)
         else
-            toggleButton(root, 250, y, 106, 34, row.Default, "ON", "OFF", row.Callback)
+            toggleButton(setView, 250, y, 106, 34, row.Default, "ON", "OFF", row.Callback)
         end
     end
 
-    local action = box("TextButton", root, C.red, 80, 388, 106, 34)
+    local action = box("TextButton", setView, C.red, 80, 388, 106, 34)
     txt(action, cfg.ActionText or "Aksi", 14, WHITE, 0, 0, 106, 34)
     click(action, cfg.OnAction)
-    local back = box("TextButton", root, C.gray, 192, 388, 106, 34)
+    local back = box("TextButton", setView, C.gray, 192, 388, 106, 34)
     txt(back, "Kembali", 14, WHITE, 0, 0, 106, 34)
 
     -- pegangan di pinggir kanan
@@ -1311,7 +1412,48 @@ function Library:CreateSidePanel(cfg)
     function Panel:SetStatus(t) status.Text = t end
     function Panel:SetInfo(name, t) if values[name] then values[name].Text = t end end
     click(handle, function() Panel:Toggle() end)
-    click(back, function() Panel:SetOpen(false) end)
+    click(back, function() show(false) end)
+
+    local ages = {}
+    local VARIANT = {Golden=hex("#FFD84A"), Silver=hex("#DCE6F2"), Rainbow=hex("#FF8AD8")}
+    function Panel:SetList(items)
+        for _, o in ipairs(listView:GetChildren()) do o:Destroy() end
+        ages = {}
+        for n, it in ipairs(items) do
+            local row = box("Frame", listView, hex("#5A5B66"), 3, 3+(n-1)*66, 344, 60)
+            local pic = Instance.new("ImageLabel")
+            pic.BackgroundTransparency, pic.Position, pic.Size = 1, UDim2.fromOffset(4,3), UDim2.fromOffset(54,54)
+            pic.Image = it.Icon and ("rbxthumb://type=Asset&id="..it.Icon.."&w=150&h=150") or ""
+            pic.Parent = row
+            if it.Variant then
+                local v = txt(row, it.Variant, 11, VARIANT[it.Variant] or WHITE, 0, 42, 62, 14)
+                if it.Variant == "Rainbow" then
+                    v.TextColor3 = WHITE
+                    local g = Instance.new("UIGradient")
+                    g.Color = ColorSequence.new(hex("#FF6B6B"), hex("#6BC8FF"))
+                    g.Parent = v
+                end
+            end
+            local L = Enum.TextXAlignment.Left
+            txt(row, it.Name or "?", 16, hex("#FFD21E"), 66, 7, 184, 22, L)
+            txt(row, it.Value or "", 12, hex("#7CF56A"), 66, 33, 76, 18, L)
+            txt(row, it.Mult or "", 12, hex("#FFD86B"), 144, 33, 44, 18, L)
+            local ago = txt(row, "", 11, hex("#C6C6DA"), 190, 33, 62, 18, L)
+            table.insert(ages, {ago, it.Time or os.time()})
+            ago.Text = (os.time() - (it.Time or os.time())) .. "s ago"
+            local b = box("TextButton", row, C.green, 256, 8, 80, 44)
+            txt(b, cfg.ButtonText or "Join", 17, WHITE, 0, 0, 80, 44)
+            click(b, function() if cfg.OnSelect then cfg.OnSelect(it) end end)
+        end
+        listView.CanvasSize = UDim2.fromOffset(0, #items*66+6)
+    end
+    task.spawn(function()
+        while task.wait and root.Parent do
+            task.wait(1)
+            for _, a in ipairs(ages) do a[1].Text = (os.time()-a[2]) .. "s ago" end
+        end
+    end)
+    Panel:SetList(cfg.Items or {})
     return Panel
 end
 
