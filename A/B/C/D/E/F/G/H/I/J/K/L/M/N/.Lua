@@ -1158,4 +1158,161 @@ function Library:CreateWindow(cfg)
     return Window
 end
 
+---------------------------------------------------------------- PANEL SAMPING (geser dari kanan)
+function Library:CreateSidePanel(cfg)
+    cfg = cfg or {}
+    local lib = self
+    local hex, WHITE, BLACK = Color3.fromHex, Color3.new(1,1,1), Color3.new(0,0,0)
+    local C = {green=hex("#4FE52F"), blue=hex("#35A9FF"), gray=hex("#6C7180"), red=hex("#F0303C"), purple=hex("#B514F0")}
+    local W, H = 376, 452
+
+    local function box(class, parent, color, x, y, w, h, radius)
+        local o = Instance.new(class)
+        o.BorderSizePixel, o.BackgroundColor3 = 0, color
+        o.Position, o.Size = UDim2.fromOffset(x,y), UDim2.fromOffset(w,h)
+        if class == "TextButton" then o.Text, o.AutoButtonColor = "", false end
+        local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, radius or 5) c.Parent = o
+        local s = Instance.new("UIStroke") s.Color, s.Thickness = hex("#101018"), 2.5
+        s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border s.Parent = o
+        local g = Instance.new("UIGradient") g.Rotation = 90
+        g.Color = ColorSequence.new(WHITE, hex("#B4B4BC")) g.Parent = o
+        o.Parent = parent
+        return o
+    end
+    local function txt(parent, str, size, color, x, y, w, h, align)
+        local l = Instance.new("TextLabel")
+        l.BackgroundTransparency, l.Text, l.TextSize = 1, str, size
+        l.TextColor3, l.Font = color or WHITE, Enum.Font.FredokaOne
+        l.Position, l.Size = UDim2.fromOffset(x,y), UDim2.fromOffset(w,h)
+        l.TextXAlignment = align or Enum.TextXAlignment.Center
+        local s = Instance.new("UIStroke") s.Color, s.Thickness = BLACK, 1.8 s.Parent = l
+        l.Parent = parent
+        return l
+    end
+    local function studs(parent, w, h)
+        for x = 0, math.floor(w/22)-1 do
+            for y = 0, math.floor(h/22)-1 do
+                local f = Instance.new("Frame")
+                f.BorderSizePixel, f.BackgroundColor3, f.BackgroundTransparency = 0, WHITE, 0.91
+                f.Position, f.Size = UDim2.fromOffset(x*22+8, y*22+8), UDim2.fromOffset(9,9)
+                local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0,2) c.Parent = f
+                f.Parent = parent
+            end
+        end
+    end
+    local function click(b, fn)
+        local sc = Instance.new("UIScale") sc.Parent = b
+        b.InputBegan:Connect(function(i)
+            if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+                lib:tween(sc, {Scale=0.92}, 0.08)
+            end
+        end)
+        b.InputEnded:Connect(function() lib:tween(sc, {Scale=1}, 0.35, Enum.EasingStyle.Back) end)
+        b.Activated:Connect(function() if fn then task.spawn(fn) end end)
+    end
+
+    local cam = workspace.CurrentCamera
+    local view = cam and cam.ViewportSize or Vector2.new(1280,720)
+    local fitted = math.min(1, (view.Y-50)/H, (view.X-70)/W)
+
+    local root = box("Frame", lib.gui, hex("#3A3C4C"), 0, 0, W, H, 14)
+    root.AnchorPoint, root.Position, root.Active = Vector2.new(1,.5), UDim2.new(1, W+20, .5, 0), true
+    root.Visible = false
+    local scale = Instance.new("UIScale") scale.Scale = fitted scale.Parent = root
+    studs(root, W, H)
+
+    local head = box("Frame", root, C.purple, 0, 0, W, 60, 12)
+    studs(head, W, 60)
+    txt(head, cfg.Title or "AstaRaids Panel", 23, WHITE, 14, 0, 200, 60, Enum.TextXAlignment.Left)
+    local gear = box("TextButton", head, C.green, 232, 14, 32, 32)
+    txt(gear, "⚙", 20, WHITE, 0, 0, 32, 32)
+    click(gear, cfg.OnSettings)
+
+    local function toggleButton(parent, x, y, w, h, default, onText, offText, fn)
+        local state = default and true or false
+        local b = box("TextButton", parent, state and C.green or C.gray, x, y, w, h)
+        local l = txt(b, state and onText or offText, 14, WHITE, 0, 0, w, h)
+        click(b, function()
+            state = not state
+            l.Text = state and onText or offText
+            lib:tween(b, {BackgroundColor3 = state and C.green or C.gray}, 0.2)
+            if fn then fn(state) end
+        end)
+    end
+    toggleButton(head, 271, 14, 92, 32, cfg.Auto, "AUTO ON", "AUTO OFF", cfg.OnAuto)
+
+    -- 4 kotak pilihan: ketuk untuk ganti nilai
+    for n, t in ipairs(cfg.Tiles or {}) do
+        if n > 4 then break end
+        local index = 1
+        local b = box("TextButton", root, C[t.Color or "blue"] or C.blue, 16+(n-1)*87, 68, 83, 40)
+        txt(b, string.upper(t.Name), 9, WHITE, 0, 4, 83, 12)
+        local value = txt(b, t.Options[1], 15, WHITE, 0, 17, 83, 20)
+        click(b, function()
+            index = index % #t.Options + 1
+            value.Text = t.Options[index]
+            if t.Callback then t.Callback(t.Options[index]) end
+        end)
+    end
+
+    local status = txt(root, cfg.Status or "Live", 15, WHITE, 0, 114, W, 20)
+    local user = txt(root, "Masuk sebagai " .. game:GetService("Players").LocalPlayer.DisplayName,
+        17, WHITE, 0, 136, W, 24)
+
+    local info = box("Frame", root, hex("#33343C"), 20, 166, W-40, 76)
+    local values = {}
+    for n, item in ipairs(cfg.Info or {}) do
+        if n > 6 then break end
+        local x, y = ((n-1)%3)*112, math.floor((n-1)/3)*36
+        txt(info, item[1], 9, hex("#C9C9E0"), x, y+4, 112, 12)
+        values[item[1]] = txt(info, item[2], 15, item[3] or WHITE, x, y+17, 112, 18)
+    end
+
+    for n, row in ipairs(cfg.Rows or {}) do
+        if n > 3 then break end
+        local y = 252 + (n-1)*42
+        txt(root, row.Name, 13, WHITE, 22, y, 210, 34, Enum.TextXAlignment.Left)
+        if row.Options then
+            local index = 1
+            local b = box("TextButton", root, C.blue, 250, y, 106, 34)
+            local l = txt(b, row.Options[1], 13, WHITE, 0, 0, 106, 34)
+            click(b, function()
+                index = index % #row.Options + 1
+                l.Text = row.Options[index]
+                if row.Callback then row.Callback(row.Options[index]) end
+            end)
+        else
+            toggleButton(root, 250, y, 106, 34, row.Default, "ON", "OFF", row.Callback)
+        end
+    end
+
+    local action = box("TextButton", root, C.red, 80, 388, 106, 34)
+    txt(action, cfg.ActionText or "Aksi", 14, WHITE, 0, 0, 106, 34)
+    click(action, cfg.OnAction)
+    local back = box("TextButton", root, C.gray, 192, 388, 106, 34)
+    txt(back, "Kembali", 14, WHITE, 0, 0, 106, 34)
+
+    -- pegangan di pinggir kanan
+    local handle = box("TextButton", lib.gui, C.purple, 0, 0, 40, 92, 10)
+    handle.AnchorPoint, handle.Position = Vector2.new(1,.5), UDim2.new(1,-2,.5,0)
+    local mark = txt(handle, "‹", 30, WHITE, 0, 8, 40, 30)
+    txt(handle, cfg.HandleText or "PANEL", 9, WHITE, 0, 56, 40, 20)
+
+    local Panel, opened = {}, false
+    function Panel:SetOpen(v)
+        opened = v
+        if v then root.Visible = true end
+        lib:tween(root, {Position = v and UDim2.new(1,-50,.5,0) or UDim2.new(1,W+20,.5,0)}, 0.5,
+            v and Enum.EasingStyle.Back or Enum.EasingStyle.Quint)
+        mark.Text = v and "›" or "‹"
+        if not v then task.delay(0.5, function() if not opened then root.Visible = false end end) end
+    end
+    function Panel:Toggle() Panel:SetOpen(not opened) end
+    function Panel:SetStatus(t) status.Text = t end
+    function Panel:SetInfo(name, t) if values[name] then values[name].Text = t end end
+    click(handle, function() Panel:Toggle() end)
+    click(back, function() Panel:SetOpen(false) end)
+    return Panel
+end
+
 return Library
